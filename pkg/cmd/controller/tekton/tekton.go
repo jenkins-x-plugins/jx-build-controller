@@ -299,6 +299,16 @@ func (o *Options) StoreResources(ctx context.Context, pr *tektonv1.PipelineRun, 
 	if !activity.Spec.Status.IsTerminated() {
 		return nil
 	}
+	// The activity status is derived from the TaskRuns that exist so far. Between two
+	// sequential tasks (the first one finished, the next TaskRun not created yet) every
+	// known stage has terminated, so the activity reads as finished while the
+	// PipelineRun is still running. Archiving then would stream logs from this stale
+	// PipelineRun snapshot, whose later tasks never get a pod, and the log loop would
+	// never end - blocking the informer (and every other build) until the pods are
+	// garbage collected. Wait for the PipelineRun itself to be done.
+	if !pr.IsDone() {
+		return nil
+	}
 	// but we'll store it only once
 	if activity.Spec.BuildLogsURL != "" {
 		return nil
